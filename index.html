@@ -62,7 +62,7 @@ function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight
 addEventListener('resize',resize);resize();
 const WORLD={w:3200,h:2200}, colors=['#51d9f2','#ff6b9d','#ffc857','#a88bff','#65e59a','#ff8b55'];
 let player=null, bots=[], rivals=[], pellets=[], particles=[], running=false, cam={x:0,y:0}, mouse={x:W/2,y:H/2}, keys={}, last=0, elapsed=0, selectedSkin='storm';
-$('skin').addEventListener('change', e => { selectedSkin=e.target.value; });
+ const $ = id => document.getElementById(id);  let player=null, bots=[], rivals=[], pellets=[], particles=[], running=false,     cam={x:0,y:0}, mouse={x:W/2,y:H/2}, keys={}, last=0,     elapsed=0, selectedSkin='storm';  $('skin').addEventListener('change', e => {     selectedSkin = e.target.value; });  const rand = (a,b) => a + Math.random()*(b-a);('change', e => { selectedSkin=e.target.value; });
 const $=id=>document.getElementById(id);
 const rand=(a,b)=>a+Math.random()*(b-a), dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 function cell(x,y,r,color,name,type='neutral'){return {x,y,r,color,name,type,vx:0,vy:0,boost:0,alive:true,aiAngle:rand(0,Math.PI*2),think:0}}
