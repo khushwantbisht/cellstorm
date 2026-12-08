@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CellStorm.io — Prototype</title>
+<style>
+  :root { color-scheme: dark; --cyan:#61e7ff; --panel:rgba(8,18,34,.82); }
+  * { box-sizing:border-box }
+  html,body { margin:0; width:100%; height:100%; overflow:hidden; background:#07111f; font-family:Inter,system-ui,Segoe UI,Arial,sans-serif; color:#eef8ff }
+  canvas { display:block; width:100vw; height:100vh; cursor:crosshair }
+  .panel { position:fixed; background:var(--panel); border:1px solid rgba(113,220,255,.22); box-shadow:0 12px 40px #0006; backdrop-filter:blur(10px); border-radius:14px; }
+  #brand { top:16px; left:16px; padding:12px 15px; pointer-events:none }
+  #brand strong { font-size:19px; letter-spacing:.5px; color:var(--cyan) }
+  #brand small { display:block; color:#a9c1d4; margin-top:3px }
+  #stats { top:16px; right:16px; padding:11px 14px; min-width:145px; text-align:right; font-variant-numeric:tabular-nums }
+  #stats b { color:var(--cyan); font-size:20px }
+  #leaderboard { right:16px; top:105px; width:190px; padding:12px 14px }
+  #leaderboard h3 { margin:0 0 8px; font-size:12px; letter-spacing:1.2px; color:#8eb5ca; text-transform:uppercase }
+  .rank { display:flex; justify-content:space-between; gap:8px; font-size:12px; padding:4px 0; color:#d8e8f2 }
+  .rank.me { color:var(--cyan); font-weight:700 }
+  #help { left:16px; bottom:16px; padding:11px 14px; color:#b8cfdd; font-size:12px; line-height:1.65 }
+  #help b { color:#fff }
+  #botbar { left:50%; bottom:16px; transform:translateX(-50%); padding:9px 13px; display:flex; align-items:center; gap:10px; white-space:nowrap; font-size:12px }
+  button { border:1px solid #54d9f5; background:#12354b; color:#eafaff; padding:7px 11px; border-radius:8px; cursor:pointer; font-weight:650 }
+  button:hover { background:#1b526d }
+  button:disabled { opacity:.4; cursor:not-allowed }
+  #overlay { position:fixed; inset:0; display:grid; place-items:center; background:radial-gradient(circle at 50% 40%,#163a52a8,#030914dc); }
+  #startcard { width:min(420px,calc(100vw - 32px)); padding:25px; text-align:center }
+  #startcard h1 { margin:0; font-size:34px; color:var(--cyan); letter-spacing:.5px }
+  #startcard p { color:#b8cfdd; line-height:1.5; font-size:14px }
+  input { width:100%; padding:12px; border-radius:9px; border:1px solid #34556a; background:#091a2a; color:white; margin:10px 0 12px; font-size:15px }
+  #start { width:100%; padding:12px; font-size:15px }
+  .tag { display:inline-block; color:#9ceeff; background:#12354b; padding:5px 9px; border-radius:99px; font-size:11px; margin:3px }
+  #toast { position:fixed; top:20%; left:50%; transform:translateX(-50%); color:#fff; font-weight:700; text-shadow:0 2px 8px #000; pointer-events:none; opacity:0; transition:opacity .2s }
+  @media(max-width:650px){ #leaderboard{top:auto;bottom:100px;width:155px} #help{max-width:48%;font-size:10px} #botbar{bottom:12px} #stats{top:90px} }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="brand" class="panel"><strong>✦ CELLSTORM.IO</strong><small>Original cell-arena prototype · v0.1</small></div>
+<div id="stats" class="panel"><div>MASS</div><b id="mass">0</b><div style="color:#9bb8ca;font-size:11px;margin-top:3px">FOLLOWERS: <span id="followers">0</span></div></div>
+<div id="leaderboard" class="panel"><h3>Top cells</h3><div id="ranks"></div></div>
+<div id="help" class="panel"><b>MOVE</b> Mouse / WASD<br><b>BURST</b> Space · <b>BOOST</b> Shift<br><b>FOLLOWERS</b> Q to call them back<br><b>SKINS</b> Choose an animated style below</div>
+<div id="botbar" class="panel"><span>🤖 <b id="botcount">3</b> companions</span><button id="addbot">+ Recruit (25 mass)</button><button id="recall">Recall Q</button><label style="display:flex;align-items:center;gap:5px">SKIN <select id="skin" style="background:#091a2a;color:#eafaff;border:1px solid #34556a;border-radius:7px;padding:6px"><option value="storm">Storm Pulse</option><option value="rainbow">Prism Flow</option><option value="orbit">Orbit Rings</option><option value="comet">Comet Trail</option></select></label></div>
+<div id="toast"></div>
+<div id="overlay">
+  <div id="startcard" class="panel">
+    <h1>✦ CELLSTORM.IO</h1>
+    <p>Grow your cell, recruit loyal companion bots, and outsmart independent AI rivals in a glowing arena.</p>
+    <div><span class="tag">FOLLOWER BOTS</span><span class="tag">AI RIVALS</span><span class="tag">SPLIT & BOOST</span></div>
+    <input id="playername" maxlength="16" value="StormRider" aria-label="Player name">
+    <button id="start">ENTER THE ARENA</button>
+    <p style="font-size:11px;margin-bottom:0">Prototype runs locally in this browser. Online multiplayer and 24/7 hosting are the next development phase.</p>
+  </div>
+</div>
+<script>
+(() => {
+const canvas=document.getElementById('game'), ctx=canvas.getContext('2d');
+let W=innerWidth,H=innerHeight,dpr=1;
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}
+addEventListener('resize',resize);resize();
+const WORLD={w:3200,h:2200}, colors=['#51d9f2','#ff6b9d','#ffc857','#a88bff','#65e59a','#ff8b55'];
+let player=null, bots=[], rivals=[], pellets=[], particles=[], running=false, cam={x:0,y:0}, mouse={x:W/2,y:H/2}, keys={}, last=0, elapsed=0, selectedSkin='storm';
+$('skin').addEventListener('change', e => { selectedSkin=e.target.value; });
+const $=id=>document.getElementById(id);
+const rand=(a,b)=>a+Math.random()*(b-a), dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function cell(x,y,r,color,name,type='neutral'){return {x,y,r,color,name,type,vx:0,vy:0,boost:0,alive:true,aiAngle:rand(0,Math.PI*2),think:0}}
+function addPellet(x=rand(40,WORLD.w-40),y=rand(40,WORLD.h-40),r=rand(3,6)){pellets.push({x,y,r,color:colors[Math.floor(rand(0,colors.length))]})}
+function toast(s){$('toast').textContent=s;$('toast').style.opacity=1;clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').style.opacity=0,1300)}
+function start(){
+ const n=$('playername').value.trim().slice(0,16)||'StormRider';
+ player=cell(WORLD.w/2,WORLD.h/2,25,'#55e8ff',n,'player');
+ bots=[];for(let i=0;i<3;i++)bots.push(cell(player.x+rand(-70,70),player.y+rand(-70,70),13,'#75bfff','Buddy '+(i+1),'follower'));
+ rivals=[];for(let i=0;i<12;i++)rivals.push(cell(rand(150,WORLD.w-150),rand(150,WORLD.h-150),rand(17,31),colors[i%colors.length],['Nova','Byte','Comet','Vortex','Pixel','Echo','Blitz','Orbit','Mochi','Zing','Quark','Ember'][i],'rival'));
+ pellets=[];particles=[];for(let i=0;i<950;i++)addPellet();elapsed=0;running=true;$('overlay').style.display='none';last=performance.now();requestAnimationFrame(loop);
+}
+$('start').onclick=start;
+addEventListener('mousemove',e=>{mouse.x=e.clientX;mouse.y=e.clientY});
+addEventListener('keydown',e=>{keys[e.code]=true;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(e.code==='KeyQ'&&running)recallBots();if(e.code==='Space'&&running)splitPlayer()});
+addEventListener('keyup',e=>keys[e.code]=false);
+$('recall').onclick=recallBots;
+$('addbot').onclick=()=>{if(!player||player.r<29){toast('Need 25 mass to recruit');return}player.r=Math.sqrt(player.r*player.r-90);bots.push(cell(player.x+rand(-40,40),player.y+rand(-40,40),12,'#75bfff','Buddy '+(bots.length+1),'follower'));toast('New companion recruited!')};
+function recallBots(){bots.forEach((b,i)=>{b.x=player.x+Math.cos(i*6.28/bots.length)*65;b.y=player.y+Math.sin(i*6.28/bots.length)*65;b.vx=b.vy=0});toast('Companions regrouped')}
+function splitPlayer(){if(player.r<34)return;player.r*=.72;const a=Math.atan2(mouse.y-H/2,mouse.x-W/2);player.vx+=Math.cos(a)*13;player.vy+=Math.sin(a)*13;toast('Burst!')}
+function clampCell(c){c.x=Math.max(c.r,Math.min(WORLD.w-c.r,c.x));c.y=Math.max(c.r,Math.min(WORLD.h-c.r,c.y))}
+function moveToward(c,tx,ty,speed,dt){let dx=tx-c.x,dy=ty-c.y,d=Math.hypot(dx,dy)||1;c.vx+=(dx/d)*speed*dt*5;c.vy+=(dy/d)*speed*dt*5}
+function update(dt){
+ elapsed+=dt;
+ let ax=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0), ay=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0);
+ let mx=mouse.x-W/2,my=mouse.y-H/2,ml=Math.hypot(mx,my)||1;
+ if(Math.hypot(ax,ay)>.1){mx=ax;my=ay;ml=Math.hypot(mx,my)}
+ const boost=keys.ShiftLeft||keys.ShiftRight, speed=(boost?245:190)/Math.sqrt(player.r/22);
+ player.vx+=(mx/ml)*speed*dt*4;player.vy+=(my/ml)*speed*dt*4;
+ // follower bots orbit and collect nearby pellets
+ bots.forEach((b,i)=>{let angle=elapsed*.8+i*6.28/bots.length;let tx=player.x+Math.cos(angle)*72,ty=player.y+Math.sin(angle)*72;let target=pellets.reduce((best,p)=>{let d=Math.hypot(p.x-b.x,p.y-b.y);return d<best.d?{p,d}:best},{p:null,d:230});if(target.p&&target.d<120)moveToward(b,target.p.x,target.p.y,145,dt);else moveToward(b,tx,ty,130,dt);});
+ // independent AI rivals
+ rivals.forEach(r=>{r.think-=dt;if(r.think<=0){r.think=rand(.5,1.6);let nearby=pellets.reduce((best,p)=>{let d=Math.hypot(p.x-r.x,p.y-r.y);return d<best.d?{p,d}:best},{p:null,d:500});if(nearby.p){r.target=nearby.p}else{r.aiAngle+=rand(-1.5,1.5);r.target={x:r.x+Math.cos(r.aiAngle)*220,y:r.y+Math.sin(r.aiAngle)*220}}}
+   let threat=[player,...bots].filter(c=>c.r>r.r*1.13).sort((a,b)=>dist(r,a)-dist(r,b))[0];if(threat&&dist(r,threat)<190){moveToward(r,r.x+(r.x-threat.x)*2,r.y+(r.y-threat.y)*2,190,dt)}else if(r.target)moveToward(r,r.target.x,r.target.y,105,dt);
+ });
+ const all=[player,...bots,...rivals];
+ all.forEach(c=>{c.x+=c.vx*dt;c.y+=c.vy*dt;c.vx*=Math.pow(.12,dt);c.vy*=Math.pow(.12,dt);clampCell(c)});
+ // eating pellets
+ all.forEach(c=>{for(let i=pellets.length-1;i>=0;i--){let p=pellets[i];if(Math.hypot(c.x-p.x,c.y-p.y)<c.r){c.r=Math.sqrt(c.r*c.r+p.r*.48);pellets.splice(i,1);addPellet()}}});
+ // collision/eating between player and rival cells; followers protect but cannot be eaten in this prototype
+ rivals.forEach((r,i)=>{if(!r.alive)return;let d=dist(player,r);if(player.r>r.r*1.13&&d<player.r-r.r*.25){player.r=Math.sqrt(player.r*player.r+r.r*r.r*.42);r.alive=false;setTimeout(()=>{if(running){let nr=cell(rand(100,WORLD.w-100),rand(100,WORLD.h-100),rand(17,28),colors[Math.floor(rand(0,colors.length))],r.name,'rival');rivals[i]=nr}},2600)}else if(r.r>player.r*1.15&&d<r.r-player.r*.25){player.r=Math.max(18,player.r*.84);player.x=WORLD.w/2;player.y=WORLD.h/2;toast('A rival bumped you! Regroup and grow.')}});
+ $('mass').textContent=Math.round(player.r*player.r/7);$('followers').textContent=bots.length;$('botcount').textContent=bots.length;
+ $('addbot').disabled=player.r<29||bots.length>=8;$('addbot').textContent=bots.length>=8?'Max companions':' + Recruit (25 mass)';
+ cam.x=player.x-W/2;cam.y=player.y-H/2;
+ cam.x=Math.max(0,Math.min(WORLD.w-W,cam.x));cam.y=Math.max(0,Math.min(WORLD.h-H,cam.y));
+}
+function draw(){
+ ctx.clearRect(0,0,W,H);ctx.fillStyle='#071321';ctx.fillRect(0,0,W,H);
+ ctx.save();ctx.translate(-cam.x,-cam.y);
+ // arena grid
+ ctx.strokeStyle='rgba(88,171,204,.09)';ctx.lineWidth=1;for(let x=0;x<=WORLD.w;x+=80){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,WORLD.h);ctx.stroke()}for(let y=0;y<=WORLD.h;y+=80){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(WORLD.w,y);ctx.stroke()}
+ ctx.strokeStyle='rgba(97,231,255,.5)';ctx.lineWidth=5;ctx.strokeRect(0,0,WORLD.w,WORLD.h);
+ pellets.forEach(p=>{ctx.beginPath();ctx.fillStyle=p.color;ctx.shadowBlur=10;ctx.shadowColor=p.color;ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill()});ctx.shadowBlur=0;
+ const drawCell=c=>{
+   ctx.save();
+   const isPlayer=c.type==='player';
+   const pulse=1+Math.sin(elapsed*3.2)*.045;
+   const radius=c.r*(isPlayer?pulse:1);
+   let base=c.color;
+   if(isPlayer && selectedSkin==='rainbow') {
+     const hue=(elapsed*95)%360;
+     base=`hsl(${hue},95%,62%)`;
+   } else if(isPlayer && selectedSkin==='comet') {
+     base='#ff9b58';
+   } else if(isPlayer && selectedSkin==='orbit') {
+     base='#9c8cff';
+   } else if(isPlayer && selectedSkin==='storm') {
+     base='#55e8ff';
+   }
+   // Soft outer glow and filled cell.
+   ctx.beginPath();ctx.fillStyle=base;ctx.shadowBlur=isPlayer?32:15;ctx.shadowColor=base;
+   ctx.arc(c.x,c.y,radius,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;
+   // Animated, original skin effects.
+   if(isPlayer && selectedSkin==='storm') {
+     ctx.save();ctx.beginPath();ctx.arc(c.x,c.y,radius-3,0,Math.PI*2);ctx.clip();
+     for(let k=0;k<3;k++){let a=elapsed*2.5+k*2.094;ctx.strokeStyle=`rgba(210,250,255,${.45-k*.09})`;ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(c.x+Math.cos(a)*radius*.23,c.y+Math.sin(a)*radius*.23,radius*.56,-a,a+1.9);ctx.stroke()}
+     ctx.restore();
+   } else if(isPlayer && selectedSkin==='rainbow') {
+     ctx.save();ctx.beginPath();ctx.arc(c.x,c.y,radius-2,0,Math.PI*2);ctx.clip();
+     for(let k=0;k<7;k++){ctx.fillStyle=`hsla(${(elapsed*95+k*48)%360},95%,65%,.22)`;ctx.beginPath();ctx.arc(c.x-radius*.5+k*radius*.17,c.y,radius*.9,0,Math.PI*2);ctx.fill()}
+     ctx.restore();
+   } else if(isPlayer && selectedSkin==='orbit') {
+     for(let k=0;k<3;k++){let a=elapsed*(1.5+k*.35)+k*2.094;ctx.strokeStyle=`rgba(224,220,255,${.8-k*.15})`;ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(c.x,c.y,radius+5+k*5,a,a+1.5);ctx.stroke();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(c.x+Math.cos(a)* (radius+5+k*5),c.y+Math.sin(a)*(radius+5+k*5),3,0,Math.PI*2);ctx.fill()}
+   } else if(isPlayer && selectedSkin==='comet') {
+     for(let k=0;k<5;k++){let a=elapsed*2+k*.42;let rr=radius+8+k*5;ctx.fillStyle=`rgba(255,177,105,${.8-k*.13})`;ctx.beginPath();ctx.arc(c.x+Math.cos(a)*rr,c.y+Math.sin(a)*rr,3.5-k*.35,0,Math.PI*2);ctx.fill()}
+     ctx.strokeStyle='#ffd2a0';ctx.lineWidth=2;ctx.beginPath();ctx.arc(c.x,c.y,radius-4,elapsed*1.8,elapsed*1.8+2.3);ctx.stroke();
+   }
+   ctx.lineWidth=isPlayer?3:2;ctx.strokeStyle='#ffffff80';ctx.beginPath();ctx.arc(c.x,c.y,radius,0,Math.PI*2);ctx.stroke();
+   ctx.fillStyle='#071321';ctx.font=`700 ${Math.max(10,Math.min(15,c.r*.42))}px system-ui`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(c.name,c.x,c.y);ctx.restore()
+ };
+ bots.forEach(drawCell);rivals.forEach(drawCell);drawCell(player);
+ ctx.restore();
+ // minimap
+ const mw=112,mh=77,ox=W-mw-18,oy=H-mh-18;ctx.fillStyle='#06101dcc';ctx.fillRect(ox,oy,mw,mh);ctx.strokeStyle='#6ee8ff66';ctx.strokeRect(ox,oy,mw,mh);ctx.fillStyle='#61e7ff';ctx.beginPath();ctx.arc(ox+player.x/WORLD.w*mw,oy+player.y/WORLD.h*mh,3.5,0,7);ctx.fill();ctx.fillStyle='#ff799f';rivals.forEach(r=>{ctx.beginPath();ctx.arc(ox+r.x/WORLD.w*mw,oy+r.y/WORLD.h*mh,1.7,0,7);ctx.fill()});
+ const board=[player,...rivals].filter(c=>c.alive).sort((a,b)=>b.r-a.r).slice(0,5);$('ranks').innerHTML=board.map((c,i)=>`<div class="rank ${c===player?'me':''}"><span>${i+1}. ${escapeHtml(c.name)}</span><span>${Math.round(c.r*c.r/7)}</span></div>`).join('');
+}
+function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function loop(t){if(!running)return;let dt=Math.min((t-last)/1000,.035);last=t;update(dt);draw();requestAnimationFrame(loop)}
+})();
+</script>
+</body>
+</html>
